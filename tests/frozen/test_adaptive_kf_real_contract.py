@@ -223,14 +223,15 @@ def test_frozen_complete_validator_structure_accepts_negative_result_and_rejects
         expected_selected=('0','1','2','3','5','7') if mode=='dynamic' else ('0','1','2','3')
         assert state.selected_ids==expected_selected
         save_json(directory/'trace.json',dict(schema_version=1,attempt_id=attempt,profile=asdict(profile),config=asdict(cfg),input_ids=ids,records=records,decisions=decisions,selected_ids=list(state.selected_ids),selected_indices=[int(i) for i in state.selected_ids],evidence_sha=evidence_digest(rows),calls=calls,wall_seconds=1.,score_seconds=.01,edges=edges,graph_connected=mode!='disconnected',nondegenerate=mode=='dynamic',**binding))
-        np.savez(gpu/f'{scene}_hook.npz',plain=np.eye(4),hooked=np.eye(4),native=bank,derived=bank,cache=bank,attempt_id=attempt,**binding)
+        np.savez(gpu/f'{scene}_hook.npz',plain=np.repeat(np.eye(4,dtype=np.float32)[None],4,axis=0),hooked=np.repeat(np.eye(4,dtype=np.float32)[None],4,axis=0),native=bank[:4],derived=bank[:4],cache=bank[:4],attempt_id=attempt,**binding)
     def fake_metric(meta):
         full=meta['method']=='full96'
-        return dict(ate_m=1. if full else 2.,psnr_db=10.,psnr_perfect=False,ssim=.1,lpips=1.,n_kf=96 if full else len(expected_selected),mapping_seconds=1.)
+        return dict(ate_m=1. if full else 2.,psnr_db=10.,psnr_perfect=False,ssim=.1,lpips=1.,n_kf=96 if full else len(expected_selected),mapping_seconds=1.,coverage=0.,per_view=[dict(mse=.1,psnr_db=10.,psnr_perfect=False,ssim=.1,lpips=1.,coverage=0.) for _ in range(12)],alignment=dict(scale=1.,rotation=np.eye(3).tolist(),translation=[0.,0.,0.],source_singular=[1.,1.,0.],target_singular=[1.,1.,0.],normalized_residual=0.),mapping_repeats=[1.,1.,1.],tracking_seconds=sum(.01 for _ in range(0 if full else 96-len(expected_selected))))
     fake=fake_metric(dict(method='full96'))
     renders=np.zeros((12,252,336,3),np.float32)
+    masks=np.zeros((12,252,336),bool)
     monkeypatch.setattr(evaluator,'metric_model',lambda:None)
-    monkeypatch.setattr(evaluator,'evaluate_cell',lambda root,meta,*a,**kw:(fake_metric(meta),renders))
+    monkeypatch.setattr(evaluator,'evaluate_cell',lambda root,meta,*a,**kw:(fake_metric(meta),renders,masks) if kw.get('return_masks') else (fake_metric(meta),renders))
     cells=[];metrics={}
     for b in ('pi3','vggt'):
         for method in ('full96','adaptive','uniform'):
@@ -242,10 +243,10 @@ def test_frozen_complete_validator_structure_accepts_negative_result_and_rejects
             calls += [dict(role='tracking',query=i,input_ids=[str(j) for j in ids+[i]] if b=='vggt' else [str(i)],seconds=.01) for i in range(96) if i not in ids]
             meta.update(calls=calls,tracking_seconds=sum(c['seconds'] for c in calls if c['role']=='tracking'),cache_ids=[str(i) for i in ids],cache_query_checks=96-len(ids),cache_signature_before=[[31,'k',100,None,[1,1,432,2]]],cache_signature_after=[[31,'k',100,None,[1,1,432,2]]])
             cells.append(meta);metrics[key]=fake_metric(meta)
-            np.savez(root/f'{key}_renders.npz',rgb=renders)
+            np.savez(root/f'{key}_renders.npz',rgb=renders,mask=masks)
     comparisons=evaluator.compare_all(root,metrics,inputs,dict(graph_connected=mode!='disconnected',nondegenerate=mode=='dynamic'))
     assert comparisons['pi3_adaptive']['quality_status']=='FAIL' and not comparisons['pi3_adaptive']['research_success']
-    save_json(root/'results.json',dict(metrics=metrics,comparisons=comparisons,overall_research_success=False))
+    save_json(root/'results.json',dict(metrics=metrics,comparisons=comparisons,overall_research_success=False,common_coverage_diagnostic=evaluator.common_coverage(root)))
     run=dict(phase='real',complete=True,schema_version=1,attempt_id=attempt,attempt_manifest_sha=attempt_sha,cells=cells,code=code,inputs={},gpu_start_epoch=1.,gpu_end_epoch=2.,**models)
     save_json(gpu/'run.json',run)
     rows=[dict(time=t,uuid='GPU-e87ace67-d816-41b2-5444-743c700186e8',allowed_pid=10,pids=[10],foreign_pids=[],container_id='test-container',container_started='test-start',query_ok=True) for t in (1.,1.5,2.)]
