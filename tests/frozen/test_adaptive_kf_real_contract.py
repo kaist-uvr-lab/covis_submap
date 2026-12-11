@@ -92,6 +92,15 @@ def test_synthetic_or_incomplete_run_rejected(tmp_path):
 
 import numpy as np
 
+def test_bootstrap_edges_use_joint_context_key_slices():
+    from src.adaptive_kf.verify_real import bootstrap_edges
+    a=np.tile([1.,0.],(1,8,1)).astype(np.float32)
+    b=np.tile([0.,1.],(1,8,1)).astype(np.float32);b[0,0]=[1,0]
+    joint=np.stack([a,b,a,b])
+    independent=np.stack([a,a,a,a])
+    assert bootstrap_edges(joint,.8)==[(2,0),(2,1),(3,1)]
+    assert bootstrap_edges(joint,.8)!=bootstrap_edges(independent,.8)
+
 @pytest.mark.parametrize('case',['boundary','all_perfect','reference_perfect','partial_perfect','speed_fail','k4','k96','disconnected'])
 def test_research_success_is_separate_from_complete_negative(tmp_path,case):
     from src.adaptive_kf.evaluate_real import aggregate_psnr,compare_all
@@ -138,13 +147,23 @@ def test_frozen_complete_validator_structure_accepts_negative_result_and_rejects
     from src.adaptive_kf.real_core import file_sha,save_json
     from src.map_support.core import fit_thresholds
     root=tmp_path;gpu=root/'gpu';gpu.mkdir();attempt='unit-structure-fixture'
+    originals=root/'originals';originals.mkdir();calroot=root/'calibration_source';calroot.mkdir()
+    monkeypatch.setattr(v,'DATASET_ROOT',originals);monkeypatch.setattr(v,'CALIBRATION_ROOT',calroot)
+    for scene in ('room','desk'):
+        folder=originals/scene;folder.mkdir()
+        for i in range(108):(folder/f'{i}.rgb').write_bytes(str(i).encode())
+        (folder/'rgb.txt').write_text('\n'.join(f'{i}.0 {i}.rgb' for i in range(108)))
     scores=np.r_[np.full(20,.9),np.full(20,.1)];labels=np.r_[np.ones(20),np.zeros(20)]
     np.savez(root/'calibration.npz',scores=scores,labels=labels)
-    save_json(root/'profile.json',dict(calibration_sha=file_sha(root/'calibration.npz'),thresholds=fit_thresholds(scores,labels),origin={}))
+    np.savez(calroot/'tum_cabinet_scores.npz',cache_post_topk=scores)
+    np.savez(calroot/'tum_cabinet_labels.npz',labels=labels)
+    save_json(calroot/'tum_cabinet_run.json',dict(fixture=True))
+    save_json(calroot/'manifest.json',dict(scenes=[dict(scene='tum_cabinet',role='calibration',source_rgb_sha256=['f'*64])]))
+    save_json(root/'profile.json',dict(calibration_sha=file_sha(root/'calibration.npz'),thresholds=fit_thresholds(scores,labels),origin={n:file_sha(calroot/n) for n in ('tum_cabinet_scores.npz','tum_cabinet_labels.npz','tum_cabinet_run.json','manifest.json')}))
     for scene in ('room','desk'):
         np.savez(root/f'{scene}_input.npz',ids=np.array([str(i) for i in range(96)]),rgb=np.zeros((96,252,336,3),np.uint8))
         np.savez_compressed(root/f'{scene}_eval.npz',heldout_ids=np.array([f'q{i}' for i in range(12)]),poses=np.repeat(np.eye(4)[None],96,axis=0),heldout_poses=np.repeat(np.eye(4)[None],12,axis=0),heldout_rgb=np.zeros((12,252,336,3),np.uint8),intrinsics=np.eye(3))
-    inputs=dict(profile_sha=file_sha(root/'profile.json'),scenes={s:dict(input_sha=file_sha(root/f'{s}_input.npz'),eval_sha=file_sha(root/f'{s}_eval.npz'),input_ids=[str(i) for i in range(96)],heldout_ids=[f'q{i}' for i in range(12)],source_rgb_sha=[__import__('hashlib').sha256(str(i).encode()).hexdigest() for i in range(108)],source_indices=list(range(108))) for s in ('room','desk')})
+    inputs=dict(profile_sha=file_sha(root/'profile.json'),scenes={s:dict(input_sha=file_sha(root/f'{s}_input.npz'),eval_sha=file_sha(root/f'{s}_eval.npz'),input_ids=[str(i) for i in range(96)],heldout_ids=[f'q{i}' for i in range(12)],source_rgb_sha=[__import__('hashlib').sha256(str(i).encode()).hexdigest() for i in range(108)],source_indices=list(range(108)),folder=s) for s in ('room','desk')})
     save_json(root/'inputs.json',inputs)
     models=dict(pi3_source={'test.py':'a'*64},vggt_source={'test.py':'b'*64},pi3_weights={'model.pt':'c'*64},vggt_weights='d'*64)
     save_json(root/'model_preflight.json',models)
@@ -212,6 +231,28 @@ def test_frozen_complete_validator_structure_accepts_negative_result_and_rejects
     rows=[dict(time=t,uuid='GPU-e87ace67-d816-41b2-5444-743c700186e8',allowed_pid=10,pids=[10],foreign_pids=[],container_id='test-container',container_started='test-start',query_ok=True) for t in (1.,1.5,2.)]
     (gpu/'gpu_monitor.jsonl').write_text('\n'.join(json.dumps(r) for r in rows))
     assert v.validate_run(root)['integration_complete']
+    source=originals/'desk/0.rgb';source_bytes=source.read_bytes();source.write_bytes(b'changed')
+    with pytest.raises(ValueError,match='hash'):v.validate_run(root)
+    source.unlink()
+    with pytest.raises(FileNotFoundError):v.validate_run(root)
+    source.write_bytes(source_bytes)
+    paths=[root/'profile.json',root/'inputs.json',root/'attempt_manifest.json',gpu/'run.json',calroot/'manifest.json']
+    snapshots={p:p.read_bytes() for p in paths}
+    for fault in ('missing_origin','calibration_overlap'):
+        profile_data=json.loads((root/'profile.json').read_text())
+        if fault=='missing_origin':profile_data['origin']={}
+        else:
+            calibration_manifest=json.loads((calroot/'manifest.json').read_text())
+            calibration_manifest['scenes'][0]['source_rgb_sha256']=[inputs['scenes']['desk']['source_rgb_sha'][0]]
+            save_json(calroot/'manifest.json',calibration_manifest);profile_data['origin']['manifest.json']=file_sha(calroot/'manifest.json')
+        save_json(root/'profile.json',profile_data)
+        modified_inputs=json.loads((root/'inputs.json').read_text());modified_inputs['profile_sha']=file_sha(root/'profile.json');save_json(root/'inputs.json',modified_inputs)
+        sealed=json.loads((root/'attempt_manifest.json').read_text())
+        for name in ('profile.json','inputs.json'):sealed['files'][name]=file_sha(root/name)
+        save_json(root/'attempt_manifest.json',sealed);run['attempt_manifest_sha']=file_sha(root/'attempt_manifest.json');save_json(gpu/'run.json',run)
+        with pytest.raises(ValueError,match='calibration'):v.validate_run(root)
+        for p,data in snapshots.items():p.write_bytes(data)
+        run['attempt_manifest_sha']=attempt_sha
     original_meta=json.loads(json.dumps(run['cells'][1]))
     for fault in ('missing_calls','repeat','timing','query','cache_hash','cache_signature'):
         meta=run['cells'][1]
@@ -280,3 +321,32 @@ def test_frozen_complete_validator_structure_accepts_negative_result_and_rejects
     np.savez(gpu/cells[0]['path'],**raw);run['cells'][0]['sha']=file_sha(gpu/cells[0]['path']);save_json(gpu/'run.json',run)
     with pytest.raises(ValueError,match='attempt'):v.validate_run(root)
 
+
+
+def test_actual_cell_alignment_render_aggregation_and_rank_failure(tmp_path):
+    import torch
+    from src.adaptive_kf.evaluate_real import evaluate_cell
+    root=tmp_path;(root/'gpu').mkdir()
+    poses=np.repeat(np.eye(4)[None],96,axis=0)
+    poses[:,:3,3]=np.array([[i%4*.01,(i//4)%4*.01,0] for i in range(96)])
+    predicted=poses.copy();predicted[:,:3,3]=poses[:,:3,3]*2+[3,4,5]
+    yy,xx=np.indices((252,336));world=np.stack([xx,yy,np.ones_like(xx)],axis=-1).astype(float)
+    points=np.repeat((world*2+[3,4,5])[None],4,axis=0).astype(np.float32)
+    np.savez_compressed(root/'desk_input.npz',rgb=np.full((96,252,336,3),255,np.uint8))
+    np.savez_compressed(root/'desk_eval.npz',poses=poses,heldout_poses=np.repeat(np.eye(4)[None],12,axis=0),heldout_rgb=np.full((12,252,336,3),255,np.uint8),intrinsics=np.eye(3))
+    raw=dict(poses=predicted,points=points,kf_indices=np.arange(4),mapping_seconds=np.array([1.,2.,3.]))
+    np.savez_compressed(root/'gpu/cell.npz',**raw)
+    meta=dict(path='cell.npz',mapper='pi3',method='adaptive',tracking_seconds=0.)
+    model=lambda a,b:torch.zeros((1,1,1,1))
+    result,renders=evaluate_cell(root,meta,model,save=False)
+    assert result['ate_m']<1e-10 and result['psnr_perfect'] and result['psnr_db'] is None
+    assert result['ssim']==pytest.approx(1.) and result['coverage']==1 and np.all(renders==1)
+    for rank in (0,1):
+        bad=predicted.copy();bad[:,:3,3]=0
+        if rank==1:bad[:,0,3]=np.arange(96)
+        np.savez_compressed(root/'gpu/cell.npz',**{**raw,'poses':bad})
+        with pytest.raises(ValueError,match='degenerate'):evaluate_cell(root,meta,model,save=False)
+    wrong=points.copy();wrong[...,2]+=1000
+    np.savez_compressed(root/'gpu/cell.npz',**{**raw,'points':wrong})
+    bad,_=evaluate_cell(root,meta,model,save=False)
+    assert bad['coverage']<.1 and not bad['psnr_perfect']
