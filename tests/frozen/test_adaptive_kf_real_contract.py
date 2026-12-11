@@ -158,26 +158,36 @@ def test_frozen_complete_validator_structure_accepts_negative_result_and_rejects
     for scene in ('room','desk'):
         directory=gpu/f'{scene}_trace';directory.mkdir()
         binding=dict(scene_id=scene,input_manifest_sha=inputs['scenes'][scene]['input_sha'],attempt_manifest_sha=attempt_sha)
-        cfg=PolicyConfig();state=State();records=[];decisions=[];rows=[];calls=[]
+        from src.map_support.core import patch_support
+        cfg=PolicyConfig();state=State();records=[];decisions=[];rows=[];calls=[];edges=[];bank_path=None
         ids=[str(i) for i in range(96)];key=np.tile([1.,0.],(1,432,1)).astype(np.float32)
-        bank=np.stack([key]*4);sha=hashlib.sha256(bytes(252*336*3)).hexdigest()
-        thresholds=fit_thresholds(scores,labels)
+        query_keys={i:key.copy() for i in range(96)}
+        for i in (5,7):query_keys[i][:,:60]=[0.,1.]
+        sha=hashlib.sha256(bytes(252*336*3)).hexdigest();thresholds=fit_thresholds(scores,labels)
         profile=Profile('pi3_l31',31,'post',(18,24),thresholds['low'],thresholds['high'],'a'*64,'b'*64,file_sha(root/'profile.json'),sha)
-        np.savez(directory/'bank_v004.npz',keys=bank,derived=bank,cache=bank,ids=np.array(ids[:4]),attempt_id=attempt,map_version=4,**binding)
         for i,fid in enumerate(ids):
-            evidence=None
+            evidence=None;before=state
             if i>=4:
-                evidence=Evidence(fid,i,4,tuple(ids[:4]),profile,tuple([1.]*432))
-                q=f'q{i:03}.npz';np.savez(directory/q,keys=key,derived=key,attempt_id=attempt,ordinal=i,**binding)
-                records.append(dict(ordinal=i,query=q,bank='bank_v004.npz',map_ids=ids[:4],map_version=4,query_sha=file_sha(directory/q),bank_sha=file_sha(directory/'bank_v004.npz'),scores=[1.]*432,frame_sha=sha))
-                calls.append(dict(role='selector_query',ordinal=i,seconds=.001,input_ids=[fid],map_ids=ids[:4]))
+                query=query_keys[i];support=patch_support(query,bank);values=tuple(float(x) for x in support['topk'])
+                evidence=Evidence(fid,i,state.version,state.selected_ids,profile,values)
+                q=f'q{i:03}.npz';np.savez(directory/q,keys=query,derived=query,attempt_id=attempt,ordinal=i,**binding)
+                records.append(dict(ordinal=i,query=q,bank=bank_path.name,map_ids=list(state.selected_ids),map_version=state.version,query_sha=file_sha(directory/q),bank_sha=file_sha(bank_path),scores=list(values),frame_sha=sha))
+                calls.append(dict(role='selector_query',ordinal=i,seconds=.001,input_ids=[fid],map_ids=list(state.selected_ids)))
             state,decision=observe(state,fid,i,evidence,cfg);decisions.append(asdict(decision));rows.append(dict(frame_id=fid,ordinal=i,evidence=evidence))
-            if i==3:calls.append(dict(role='selector_rebuild',seconds=.001,input_ids=ids[:4],map_version=4))
-        save_json(directory/'trace.json',dict(schema_version=1,attempt_id=attempt,profile=asdict(profile),config=asdict(cfg),input_ids=ids,records=records,decisions=decisions,selected_ids=ids[:4],selected_indices=list(range(4)),evidence_sha=evidence_digest(rows),calls=calls,wall_seconds=1.,score_seconds=.01,edges=[(a,b) for a in range(4) for b in range(a)],graph_connected=True,nondegenerate=False,**binding))
+            if decision.action=='ADD':
+                for j in range(len(before.selected_ids)):
+                    if np.mean((np.array(values)>=profile.high)&(support['best_frame']==j))>=.15:edges.append((j,len(state.selected_ids)-1))
+            if i==3 or decision.action=='ADD':
+                bank=np.stack([query_keys[int(j)] for j in state.selected_ids]);bank_path=directory/f'bank_v{state.version:03}.npz'
+                np.savez(bank_path,keys=bank,derived=bank,cache=bank,ids=np.array(state.selected_ids),attempt_id=attempt,map_version=state.version,**binding)
+                calls.append(dict(role='selector_rebuild',seconds=.001,input_ids=list(state.selected_ids),map_version=state.version))
+                if i==3:edges=[(a,b) for a in range(4) for b in range(a)]
+        assert state.selected_ids==('0','1','2','3','5','7')
+        save_json(directory/'trace.json',dict(schema_version=1,attempt_id=attempt,profile=asdict(profile),config=asdict(cfg),input_ids=ids,records=records,decisions=decisions,selected_ids=list(state.selected_ids),selected_indices=[int(i) for i in state.selected_ids],evidence_sha=evidence_digest(rows),calls=calls,wall_seconds=1.,score_seconds=.01,edges=edges,graph_connected=True,nondegenerate=True,**binding))
         np.savez(gpu/f'{scene}_hook.npz',plain=np.eye(4),hooked=np.eye(4),native=bank,derived=bank,cache=bank,attempt_id=attempt,**binding)
     def fake_metric(meta):
         full=meta['method']=='full96'
-        return dict(ate_m=1. if full else 2.,psnr_db=10.,psnr_perfect=False,ssim=.1,lpips=1.,n_kf=96 if full else 4,mapping_seconds=1.)
+        return dict(ate_m=1. if full else 2.,psnr_db=10.,psnr_perfect=False,ssim=.1,lpips=1.,n_kf=96 if full else 6,mapping_seconds=1.)
     fake=fake_metric(dict(method='full96'))
     renders=np.zeros((12,252,336,3),np.float32)
     monkeypatch.setattr(evaluator,'metric_model',lambda:None)
@@ -185,13 +195,16 @@ def test_frozen_complete_validator_structure_accepts_negative_result_and_rejects
     cells=[];metrics={}
     for b in ('pi3','vggt'):
         for method in ('full96','adaptive','uniform'):
-            ids=list(range(96)) if method=='full96' else [0,1,2,3];key=b+'_'+method
+            ids=list(range(96)) if method=='full96' else [0,1,2,3,5,7] if method=='adaptive' else [0,1,2,3,4,95];key=b+'_'+method
             binding=dict(scene_id='desk',input_manifest_sha=inputs['scenes']['desk']['input_sha'],attempt_manifest_sha=attempt_sha)
             np.savez_compressed(gpu/f'{key}.npz',intrinsics=np.repeat(np.eye(3)[None],len(ids),axis=0),poses=np.repeat(np.eye(4)[None],96,axis=0),points=np.zeros((len(ids),252,336,3),np.float32),kf_indices=np.array(ids),mapping_seconds=np.ones(3),attempt_id=attempt,mapper=b,method=method,repeat=2,**binding)
-            meta=dict(mapper=b,method=method,path=key+'.npz',sha=file_sha(gpu/f'{key}.npz'),attempt_id=attempt,cache_before_sha='a',cache_after_sha='a',query_order_max_diff=0,**binding)
+            meta=dict(mapper=b,method=method,path=key+'.npz',sha=file_sha(gpu/f'{key}.npz'),attempt_id=attempt,cache_before_sha='a'*64,cache_after_sha='a'*64,query_order_max_diff=0,**binding)
+            calls=[dict(role='mapping',repeat=r,input_ids=[str(i) for i in ids],seconds=1.) for r in range(3)]
+            calls += [dict(role='tracking',query=i,input_ids=[str(j) for j in ids+[i]] if b=='vggt' else [str(i)],seconds=.01) for i in range(96) if i not in ids]
+            meta.update(calls=calls,tracking_seconds=sum(c['seconds'] for c in calls if c['role']=='tracking'),cache_ids=[str(i) for i in ids],cache_query_checks=96-len(ids),cache_signature_before=[[31,'k',100,None,[1,1,432,2]]],cache_signature_after=[[31,'k',100,None,[1,1,432,2]]])
             cells.append(meta);metrics[key]=fake_metric(meta)
             np.savez(root/f'{key}_renders.npz',rgb=renders)
-    comparisons=evaluator.compare_all(root,metrics,inputs,dict(graph_connected=True,nondegenerate=False))
+    comparisons=evaluator.compare_all(root,metrics,inputs,dict(graph_connected=True,nondegenerate=True))
     assert comparisons['pi3_adaptive']['quality_status']=='FAIL' and not comparisons['pi3_adaptive']['research_success']
     save_json(root/'results.json',dict(metrics=metrics,comparisons=comparisons,overall_research_success=False))
     run=dict(phase='real',complete=True,schema_version=1,attempt_id=attempt,attempt_manifest_sha=attempt_sha,cells=cells,code=code,inputs={},gpu_start_epoch=1.,gpu_end_epoch=2.,**models)
@@ -199,6 +212,19 @@ def test_frozen_complete_validator_structure_accepts_negative_result_and_rejects
     rows=[dict(time=t,uuid='GPU-e87ace67-d816-41b2-5444-743c700186e8',allowed_pid=10,pids=[10],foreign_pids=[],container_id='test-container',container_started='test-start',query_ok=True) for t in (1.,1.5,2.)]
     (gpu/'gpu_monitor.jsonl').write_text('\n'.join(json.dumps(r) for r in rows))
     assert v.validate_run(root)['integration_complete']
+    original_meta=json.loads(json.dumps(run['cells'][1]))
+    for fault in ('missing_calls','repeat','timing','query','cache_hash','cache_signature'):
+        meta=run['cells'][1]
+        if fault=='missing_calls':meta['calls']=[]
+        if fault=='repeat':meta['calls'][0]['repeat']=2
+        if fault=='timing':meta['calls'][0]['seconds']=9.
+        if fault=='query':meta['calls'][3]['query']=0
+        if fault=='cache_hash':meta['cache_before_sha']='bad'
+        if fault=='cache_signature':meta['cache_signature_after']=[]
+        save_json(gpu/'run.json',run)
+        with pytest.raises(ValueError):v.validate_run(root)
+        run['cells'][1]=json.loads(json.dumps(original_meta))
+    save_json(gpu/'run.json',run)
     sealed_path=root/'attempt_manifest.json';sealed_original=sealed_path.read_bytes()
     for field in ('models','code'):
         sealed=json.loads(sealed_original);sealed[field]={};save_json(sealed_path,sealed)
@@ -225,6 +251,17 @@ def test_frozen_complete_validator_structure_accepts_negative_result_and_rejects
         with pytest.raises(ValueError):v.validate_run(root)
         cell_path.write_bytes(original)
     run['cells'][3]['sha']=original_sha;save_json(gpu/'run.json',run)
+    trace_path=gpu/'desk_trace/trace.json';trace_bytes=trace_path.read_bytes()
+    for fault in ('old_bank','delayed_rebuild','query_in_bank','version','edges'):
+        t=json.loads(trace_bytes)
+        if fault=='old_bank':t['records'][2]['bank']='bank_v004.npz'
+        if fault=='delayed_rebuild':t['calls']=[c for c in t['calls'] if not(c['role']=='selector_rebuild' and c['map_version']==5)]
+        if fault=='query_in_bank':t['records'][2]['map_ids'][-1]='6'
+        if fault=='version':t['records'][2]['map_version']=4
+        if fault=='edges':t['edges']=t['edges'][:-1]
+        save_json(trace_path,t)
+        with pytest.raises(ValueError):v.validate_run(root)
+    trace_path.write_bytes(trace_bytes)
     monitor_path=gpu/'gpu_monitor.jsonl';monitor_bytes=monitor_path.read_bytes();monitor_path.write_text('')
     with pytest.raises(ValueError,match='unmonitored'):v.validate_run(root)
     monitor_path.write_bytes(monitor_bytes)
