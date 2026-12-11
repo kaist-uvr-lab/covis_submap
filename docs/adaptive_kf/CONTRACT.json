@@ -1,0 +1,54 @@
+{
+  "policy_defaults": {
+    "min_new": 0.1,
+    "min_supported": 0.15,
+    "max_uncertain": 0.5,
+    "min_gap": 2,
+    "max_kf": 96,
+    "calibration_status": "UNVALIDATED_DEFAULT",
+    "calibration_sha": null
+  },
+  "priority": [
+    "BUDGET",
+    "SKIP_UNCERTAIN",
+    "SKIP_DISCONNECTED",
+    "SKIP_GAP",
+    "ADD",
+    "SKIP_REDUNDANT"
+  ],
+  "actions": [
+    "BOOTSTRAP",
+    "BUDGET",
+    "SKIP_UNCERTAIN",
+    "SKIP_DISCONNECTED",
+    "SKIP_GAP",
+    "ADD",
+    "SKIP_REDUNDANT"
+  ],
+  "bootstrap_n": 4,
+  "tolerances": {
+    "ate_abs_m": 0.01,
+    "ate_rel": 0.1,
+    "psnr_drop": 0.5,
+    "ssim_drop": 0.01,
+    "lpips_rise": 0.02
+  },
+  "f18_interface": {
+    "version": "0.1.0",
+    "backbones": {
+      "pi3_l31": 31,
+      "vggt_l22": 22
+    },
+    "score_range": [
+      -1,
+      1
+    ],
+    "topk": 3,
+    "head_aggregation": "mean",
+    "rope_profiles": [
+      "pre",
+      "post"
+    ],
+    "authenticated": false
+  }
+}
