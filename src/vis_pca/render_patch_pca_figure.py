@@ -63,7 +63,8 @@ def render_figure(f16_dir: Path = F16_DIR, out_dir: Path = OUT_RAL) -> None:
     )
 
     pi3_attn_vmax = max(float(np.percentile(pi3_attn, 99.0)), 1e-6)
-    vg_attn_vmax = max(float(np.percentile(vg_attn, 99.0)), 1e-6)
+    vg_attn_vmin = float(np.percentile(vg_attn, 5.0))
+    vg_attn_vmax = max(float(np.percentile(vg_attn, 99.0)), vg_attn_vmin + 1e-6)
     cmap = plt.get_cmap("inferno")
 
     col_titles = [
@@ -105,7 +106,7 @@ def render_figure(f16_dir: Path = F16_DIR, out_dir: Path = OUT_RAL) -> None:
         axes[5, c].imshow(_upsample_nearest_or_bilinear(vg_d[c], h_img, w_img, bilinear=True))
 
         amap_v = _upsample_nearest_or_bilinear(vg_attn[c], h_img, w_img, bilinear=True)
-        anorm_v = np.clip(amap_v / vg_attn_vmax, 0.0, 1.0)
+        anorm_v = np.clip((amap_v - vg_attn_vmin) / (vg_attn_vmax - vg_attn_vmin), 0.0, 1.0)
         overlay_v = (1.0 - (0.15 + 0.72 * anorm_v[..., None])) * rgb_imgs[c] + (0.15 + 0.72 * anorm_v[..., None]) * cmap(anorm_v)[..., :3]
         axes[6, c].imshow(np.clip(overlay_v, 0.0, 1.0))
 
