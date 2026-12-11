@@ -1,0 +1,54 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><title>Paper2 F-18 · Dense map support</title>
+<style>body{background:#0b1020;color:#e5edf9;font:15px system-ui;margin:26px}h1{font-size:25px}.muted{color:#aebbd0;line-height:1.7}.controls{display:flex;gap:16px;flex-wrap:wrap;background:#172238;padding:16px;border-radius:12px;margin:18px 0}select{background:#24344e;color:white;padding:7px;border:1px solid #596e91;border-radius:5px}.panels{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}canvas{width:100%;background:#172238;border-radius:8px}h2{font-size:15px}#info{white-space:pre-wrap;background:#172238;padding:18px;line-height:1.8;border-radius:10px}.maps{display:flex;gap:6px;overflow:auto;margin:18px 0}.maps img{width:120px;border-radius:5px}.maps div{font-size:12px;flex-shrink:0}@media(max-width:850px){.panels{grid-template-columns:1fr}}</style>
+<h1>Paper2 F-18 · 현재 화면에서 기존 맵과 대응하는 영역 (Pi3 L31 & VGGT L22)</h1><p class="muted">객체 마스크 없이 전체 패치의 Pi3 L31 / VGGT L22 K–K 코사인을 기존 맵 패치들과 비교합니다.<br><b style="color:#30db8d">초록: 기존 맵 대응</b> · <b style="color:#ff9f32">주황: 미관측 후보</b> · 회색: 불확실. 미관측 후보는 새 객체라는 뜻이 아닙니다.</p>
+<div class="controls"><label>장면 <select id="scene"></select></label><label>백본/층 <select id="backbone"><option value="pi3_l31">Pi3 L31</option><option value="vggt_l22">VGGT L22</option></select></label><label>Query <select id="query"></select></label><label>특징 <select id="profile"><option value="post">post-RoPE</option><option value="pre">pre-RoPE</option></select></label><label>추론 <select id="condition"><option value="cache">고정 맵 조건부 (KV / joint)</option><option value="nocache">query 독립 추론 비교</option></select></label><label>점수 <select id="method"><option value="topk">서로 다른 KF top3</option><option value="max">전체 최대 코사인</option><option value="frame">프레임 전체 상수 기준선</option></select></label></div>
+<div class="controls" id="thresholdControls">
+<label>미관측 후보 상한 ≤ <input id="lowRange" aria-label="미관측 임계값 슬라이더" type="range" min="-1" max="1" step="0.001"><input id="lowValue" aria-label="미관측 임계값 숫자" type="number" min="-1" max="1" step="0.001" style="width:100px"></label>
+<label>기존 맵 지지 하한 ≥ <input id="highRange" aria-label="기존 맵 임계값 슬라이더" type="range" min="-1" max="1" step="0.001"><input id="highValue" aria-label="기존 맵 임계값 숫자" type="number" min="-1" max="1" step="0.001" style="width:100px"></label>
+<button id="resetThresholds" type="button">기본 보정값으로 초기화</button>
+<span id="thresholdStatus" role="status"></span>
+</div>
+<div class="muted" style="max-width:480px;margin:12px 0">Jet: low / blue &rarr; high / red<div style="height:16px;border-radius:4px;background:linear-gradient(to right,#000080 0%,#0000ff 12.5%,#00ffff 37.5%,#80ff80 50%,#ffff00 62.5%,#ff0000 87.5%,#800000 100%)"></div><div style="display:flex;justify-content:space-between"><span>0</span><span>0.5</span><span>1</span></div>Raw cosine: fixed 0..1 (negative values clipped to blue). RGB overlay opacity: 70%. </div>
+<div class="panels"><section><h2>① 현재 RGB · 패치를 클릭하세요</h2><canvas id="rgb"></canvas></section><section><h2>② 대응 점수 · 고정 범위 0(파랑)–1(빨강)</h2><canvas id="heat"></canvas></section><section><h2>Prediction / adjustable thresholds</h2><canvas id="pred"></canvas></section><section><h2>④ GT 표면 가시성 · 평가 전용</h2><canvas id="gt"></canvas></section><section><h2>⑤ 선택 패치의 최대 유사도 맵 프레임</h2><canvas id="map"></canvas></section></div>
+<p class="muted">⑤는 전체 최대 유사도 대응 가설입니다. top3 집계의 세 대응 전체나 검증된 3D 점 대응을 뜻하지 않습니다. 모든 예측은 GT 없이 계산했으며, GT 회색은 depth 결측·기하 불일치·혼합 패치를 포함합니다.</p><div id="info">Loading…</div><h2>고정된 맵 프레임 10장</h2><div id="maps" class="maps"></div>
+<script id="data" type="application/json">__PAYLOAD__</script><script>
+const D=JSON.parse(document.getElementById('data').textContent),$=id=>document.getElementById(id),cache=new Map();let selected=0,version=0;
+for(const [name,s] of Object.entries(D.scenes)){const o=document.createElement('option');o.value=name;o.textContent=name+(s.role==='calibration'?' [보정]':' [평가]');$('scene').appendChild(o)}$('scene').value=D.scenes.tum_fr2_desk?'tum_fr2_desk':'tum_longoffice';
+for(let i=0;i<24;i++){const o=document.createElement('option');o.value=i;o.textContent='query '+i;$('query').appendChild(o)}$('query').value='0';
+const overrides=new Map();
+function backboneId(){const b=$('backbone'),s=D.scenes[$('scene').value];if(b&&b.value==='vggt_l22'&&D.vggt_l22_calibration&&s&&s.vggt_l22)return 'vggt_l22';if(b)b.value='pi3_l31';return 'pi3_l31'}
+function activeCal(){return backboneId()==='vggt_l22'?D.vggt_l22_calibration:D.calibration}
+function activePack(s){return backboneId()==='vggt_l22'&&s.vggt_l22?s.vggt_l22:s}
+function methodKey(){return $('condition').value+'_'+$('profile').value+'_'+$('method').value}
+function overrideKey(){return backboneId()+'::'+methodKey()}
+function activeThresholds(){const key=methodKey();return overrides.get(overrideKey())||activeCal().thresholds[key]}
+function classifyLive(scores,t){return scores.map(v=>!Number.isFinite(v)?-1:v>=t.high?1:v<=t.low?0:-1)}
+function syncThresholds(){const t=activeThresholds();for(const side of ['low','high'])for(const suffix of ['Range','Value'])$(side+suffix).value=String(t[side]);$('thresholdStatus').textContent=overrides.has(overrideKey())?'수동 탐색값 · 저장된 평가 결과에는 반영되지 않음':'기본 보정값';}
+function editThreshold(side,id){const raw=$(id).value;if(raw.trim()===''||!Number.isFinite(Number(raw))){syncThresholds();return}const t={...activeThresholds()},v=Math.max(-1,Math.min(1,Number(raw)));t[side]=side==='low'?Math.min(v,t.high-0.000001):Math.max(v,t.low+0.000001);overrides.set(overrideKey(),t);syncThresholds();draw()}
+for(const side of ['low','high'])for(const suffix of ['Range','Value'])$(side+suffix).addEventListener('input',()=>editThreshold(side,side+suffix));
+$('resetThresholds').onclick=()=>{overrides.delete(overrideKey());syncThresholds();draw()};
+syncThresholds();
+function image(src){if(!cache.has(src))cache.set(src,new Promise(resolve=>{const im=new Image();im.onload=()=>resolve(im);im.src=src}));return cache.get(src)}
+function jet(v){const t=Math.max(0,Math.min(1,v));return [3,2,1].map(k=>Math.round(255*Math.max(0,Math.min(1,1.5-Math.abs(4*t-k)))))}
+function tint(ctx,values,s,type){const [gw,gh]=s.grid;values.forEach((v,i)=>{if(type==='heat'&&!Number.isFinite(v)){ctx.fillStyle='rgba(115,125,145,.7)'}else if(type==='heat'){const t=Math.max(0,Math.min(1,v));ctx.fillStyle=`rgba(${jet(t).join(",")},.7)`}else{const c=v===1?'30,220,130':v===0?'255,145,30':'115,125,145';ctx.fillStyle=`rgba(${c},.5)`}ctx.fillRect(i%gw*14,Math.floor(i/gw)*14,14,14)})}
+async function draw(){const token=++version,name=$('scene').value,s=D.scenes[name],p=activePack(s),qi=+$('query').value,base=$('condition').value+'_'+$('profile').value,key=base+'_'+$('method').value;syncThresholds();const live=overrides.has(overrideKey())?classifyLive(p.scores[key][qi],activeThresholds()):p.states[key][qi];selected=Math.max(0,Math.min(s.grid[0]*s.grid[1]-1,selected));const bf=p.best[base+'_best_frame'][qi][selected],bp=p.best[base+'_best_patch'][qi][selected];const [q,m]=await Promise.all([image(s.images[qi+10]),image(s.images[bf])]);if(token!==version)return;
+for(const id of ['rgb','heat','pred','gt','map']){const c=$(id);c.width=s.width;c.height=s.height;c.getContext('2d').drawImage(id==='map'?m:q,0,0)}tint($('heat').getContext('2d'),p.scores[key][qi],s,'heat');tint($('pred').getContext('2d'),live,s,'state');tint($('gt').getContext('2d'),s.labels[qi],s,'state');for(const [id,index] of [['rgb',selected],['map',bp]]){const c=$(id).getContext('2d');c.strokeStyle='#ff365e';c.lineWidth=3;c.strokeRect(index%s.grid[0]*14,Math.floor(index/s.grid[0])*14,14,14)}
+const t=activeThresholds(),r=p.metrics.methods[key],f=x=>x===null||x===undefined?'N/A':Number(x).toFixed(3);
+const warning=s.quantitative_status==='proxy_only'?'주의: ADT 사람 실루엣이 GT에 없어 아래 수치는 디지털 트윈 참고값입니다. 정량 성능 근거에서 제외합니다.':'아래 수치는 depth 기반 근사 가시성 GT에 대한 평가입니다.';
+$('info').textContent=`${name} · ${backboneId()==='vggt_l22'?'VGGT L22':'Pi3 L31'} · ${s.role} · canonical frame ${s.canonical_ids[qi+10]}
+${warning}
+Evaluation scope: ${s.evaluation_scope} [${s.quantitative_status}]
+선택 패치 ${selected}: support ${f(p.scores[key][qi][selected])} / 상태 ${live[selected]} (1=기존 대응, 0=미관측 후보, -1=불확실)
+최대 유사도 맵 KF ${bf}, canonical index ${s.canonical_ids[bf]}, patch ${bp} / mutual ${p.best[base+'_mutual'][qi][selected]}
+Active thresholds: unsupported <= ${t.low.toFixed(6)}, supported >= ${t.high.toFixed(6)}. ${overrides.has(overrideKey())?"MANUAL exploratory preview":"Calibration defaults"}
+Current query: supported ${live.filter(x=>x===1).length}/${live.length}, unseen candidate ${live.filter(x=>x===0).length}/${live.length}, uncertain ${live.filter(x=>x===-1).length}/${live.length}
+Reference metrics below use ORIGINAL frozen thresholds (not manual settings):
+화면 내부 mixed-frame 평균 AUROC ${f(r.mixed_frame_macro_auc)} (${r.mixed_frame_count} frames)
+전체 패치 pooled AUROC ${f(r.auc)} / 미관측 AP ${f(r.unseen_ap)}
+전체 중 GT 유효 label coverage ${f(r.label_coverage)} / GT 유효 패치 중 결정 coverage ${f(r.decision_coverage)} / 그중 결정된 패치 오류 ${f(r.selective_error)}
+프레임 평균점수 / 관측면적비 Spearman ${f(r.coarse_frame?.spearman_mean_support_vs_observed_fraction)} (${r.coarse_frame?.n_frames??0} frames; GT coverage≥50%)
+새 객체 ID나 동적 객체 운동을 검증한 결과가 아닙니다.`;
+}
+function sceneChange(){const s=D.scenes[$('scene').value];$('maps').textContent='';for(let i=0;i<10;i++){const d=document.createElement('div'),im=document.createElement('img');im.src=s.images[i];d.appendChild(im);const p=document.createElement('div');p.textContent=`KF ${i} · canonical ${s.canonical_ids[i]}`;d.appendChild(p);$('maps').appendChild(d)}selected=0;draw()}
+for(const id of ['backbone','query','profile','condition','method'])$(id).addEventListener('change',draw);$('scene').addEventListener('change',sceneChange);$('rgb').onclick=e=>{const s=D.scenes[$('scene').value],b=$('rgb').getBoundingClientRect();selected=Math.min(s.grid[1]-1,Math.max(0,Math.floor((e.clientY-b.top)/b.height*s.grid[1])))*s.grid[0]+Math.min(s.grid[0]-1,Math.max(0,Math.floor((e.clientX-b.left)/b.width*s.grid[0])));draw()};sceneChange();
+</script></html>
