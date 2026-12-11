@@ -92,6 +92,30 @@ def test_synthetic_or_incomplete_run_rejected(tmp_path):
 
 import numpy as np
 
+@pytest.mark.parametrize('case',['boundary','all_perfect','reference_perfect','partial_perfect','speed_fail','k4','k96','disconnected'])
+def test_research_success_is_separate_from_complete_negative(tmp_path,case):
+    from src.adaptive_kf.evaluate_real import aggregate_psnr,compare_all
+    inputs=dict(scenes={'desk':dict(input_ids=[str(i) for i in range(96)],heldout_ids=[f'h{i}' for i in range(12)])})
+    (tmp_path/'inputs.json').write_text(json.dumps(inputs))
+    base=dict(ate_m=.1,psnr_db=20.,psnr_perfect=False,ssim=.8,lpips=.1,n_kf=96,mapping_seconds=2.)
+    metrics={b+'_'+m:dict(base) for b in ('pi3','vggt') for m in ('full96','adaptive','uniform')}
+    candidate=metrics['pi3_adaptive'];candidate.update(n_kf=8,mapping_seconds=1.)
+    trace=dict(graph_connected=True,nondegenerate=True)
+    if case=='boundary':candidate.update(ate_m=.11,psnr_db=19.5,ssim=.79,lpips=.12)
+    if case=='all_perfect':
+        for m in (metrics['pi3_full96'],candidate):m.update(psnr_db=None,psnr_perfect=True)
+    if case=='reference_perfect':metrics['pi3_full96'].update(psnr_db=None,psnr_perfect=True)
+    if case=='partial_perfect':
+        psnr,perfect=aggregate_psnr([dict(mse=0)]*6+[dict(mse=.02)]*6)
+        assert psnr==pytest.approx(20.) and perfect is False
+        candidate.update(psnr_db=psnr,psnr_perfect=perfect)
+    if case=='speed_fail':candidate['mapping_seconds']=2.
+    if case in ('k4','k96'):candidate['n_kf']=int(case[1:]);trace['nondegenerate']=False
+    if case=='disconnected':trace['graph_connected']=False
+    result=compare_all(tmp_path,metrics,inputs,trace)['pi3_adaptive']
+    assert result['research_success']==(case in ('boundary','all_perfect','partial_perfect'))
+    assert result['quality_status']!='INCOMPLETE'
+
 def test_two_camera_common_map_and_sim3_reprojection():
     from src.adaptive_kf.real_core import camera_points_to_map,transform_points,transform_poses
     poses=np.repeat(np.eye(4)[None],2,axis=0)
@@ -106,8 +130,9 @@ def test_two_camera_common_map_and_sim3_reprojection():
         assert np.allclose(point[:2]/point[2],local[i,0,0,:2]/local[i,0,0,2])
 
 def test_frozen_complete_validator_structure_accepts_negative_result_and_rejects_rehashed_attempt(tmp_path,monkeypatch):
-    """Structure fixture only: expensive evidence/metric boundaries are mocked, never CLI."""
+    """Full validator fixture: only image evaluation values are supplied deterministically."""
     import json
+    from pathlib import Path
     from src.adaptive_kf import verify_real as v
     import src.adaptive_kf.evaluate_real as evaluator
     from src.adaptive_kf.real_core import file_sha,save_json
@@ -117,11 +142,14 @@ def test_frozen_complete_validator_structure_accepts_negative_result_and_rejects
     np.savez(root/'calibration.npz',scores=scores,labels=labels)
     save_json(root/'profile.json',dict(calibration_sha=file_sha(root/'calibration.npz'),thresholds=fit_thresholds(scores,labels),origin={}))
     for scene in ('room','desk'):
-        np.savez(root/f'{scene}_input.npz',ids=np.array([str(i) for i in range(96)]),rgb=np.zeros((96,1,1,3),np.uint8))
-        np.savez(root/f'{scene}_eval.npz',heldout_ids=np.array([f'q{i}' for i in range(12)]))
-    inputs=dict(profile_sha=file_sha(root/'profile.json'),scenes={s:dict(input_sha=file_sha(root/f'{s}_input.npz'),eval_sha=file_sha(root/f'{s}_eval.npz')) for s in ('room','desk')})
+        np.savez(root/f'{scene}_input.npz',ids=np.array([str(i) for i in range(96)]),rgb=np.zeros((96,252,336,3),np.uint8))
+        np.savez_compressed(root/f'{scene}_eval.npz',heldout_ids=np.array([f'q{i}' for i in range(12)]),poses=np.repeat(np.eye(4)[None],96,axis=0),heldout_poses=np.repeat(np.eye(4)[None],12,axis=0),heldout_rgb=np.zeros((12,252,336,3),np.uint8),intrinsics=np.eye(3))
+    inputs=dict(profile_sha=file_sha(root/'profile.json'),scenes={s:dict(input_sha=file_sha(root/f'{s}_input.npz'),eval_sha=file_sha(root/f'{s}_eval.npz'),input_ids=[str(i) for i in range(96)],heldout_ids=[f'q{i}' for i in range(12)],source_rgb_sha=[__import__('hashlib').sha256(str(i).encode()).hexdigest() for i in range(108)],source_indices=list(range(108))) for s in ('room','desk')})
     save_json(root/'inputs.json',inputs)
-    save_json(root/'attempt_manifest.json',dict(files={'inputs.json':file_sha(root/'inputs.json'),'desk_eval.npz':file_sha(root/'desk_eval.npz')},code={},models={}))
+    models=dict(pi3_source={'test.py':'a'*64},vggt_source={'test.py':'b'*64},pi3_weights={'model.pt':'c'*64},vggt_weights='d'*64)
+    save_json(root/'model_preflight.json',models)
+    code={'adaptive_kf/run_real_gpu0.py':file_sha(Path(v.__file__).parent/'run_real_gpu0.py')}
+    save_json(root/'attempt_manifest.json',dict(files={n:file_sha(root/n) for n in ('inputs.json','profile.json','calibration.npz','room_input.npz','room_eval.npz','desk_input.npz','desk_eval.npz','model_preflight.json')},code=code,models=models))
     attempt_sha=file_sha(root/'attempt_manifest.json')
     from dataclasses import asdict,replace
     from src.adaptive_kf.policy import Profile,PolicyConfig,State,Evidence,observe
@@ -132,7 +160,7 @@ def test_frozen_complete_validator_structure_accepts_negative_result_and_rejects
         binding=dict(scene_id=scene,input_manifest_sha=inputs['scenes'][scene]['input_sha'],attempt_manifest_sha=attempt_sha)
         cfg=PolicyConfig();state=State();records=[];decisions=[];rows=[];calls=[]
         ids=[str(i) for i in range(96)];key=np.tile([1.,0.],(1,432,1)).astype(np.float32)
-        bank=np.stack([key]*4);sha=hashlib.sha256(bytes(3)).hexdigest()
+        bank=np.stack([key]*4);sha=hashlib.sha256(bytes(252*336*3)).hexdigest()
         thresholds=fit_thresholds(scores,labels)
         profile=Profile('pi3_l31',31,'post',(18,24),thresholds['low'],thresholds['high'],'a'*64,'b'*64,file_sha(root/'profile.json'),sha)
         np.savez(directory/'bank_v004.npz',keys=bank,derived=bank,cache=bank,ids=np.array(ids[:4]),attempt_id=attempt,map_version=4,**binding)
@@ -147,27 +175,56 @@ def test_frozen_complete_validator_structure_accepts_negative_result_and_rejects
             if i==3:calls.append(dict(role='selector_rebuild',seconds=.001,input_ids=ids[:4],map_version=4))
         save_json(directory/'trace.json',dict(schema_version=1,attempt_id=attempt,profile=asdict(profile),config=asdict(cfg),input_ids=ids,records=records,decisions=decisions,selected_ids=ids[:4],selected_indices=list(range(4)),evidence_sha=evidence_digest(rows),calls=calls,wall_seconds=1.,score_seconds=.01,edges=[(a,b) for a in range(4) for b in range(a)],graph_connected=True,nondegenerate=False,**binding))
         np.savez(gpu/f'{scene}_hook.npz',plain=np.eye(4),hooked=np.eye(4),native=bank,derived=bank,cache=bank,attempt_id=attempt,**binding)
-    fake=dict(ate_m=1.,psnr_db=1.,ssim=.1,lpips=1.)
+    def fake_metric(meta):
+        full=meta['method']=='full96'
+        return dict(ate_m=1. if full else 2.,psnr_db=10.,psnr_perfect=False,ssim=.1,lpips=1.,n_kf=96 if full else 4,mapping_seconds=1.)
+    fake=fake_metric(dict(method='full96'))
     renders=np.zeros((12,252,336,3),np.float32)
     monkeypatch.setattr(evaluator,'metric_model',lambda:None)
-    monkeypatch.setattr(evaluator,'evaluate_cell',lambda *a,**kw:(fake,renders))
-    comparisons={b+'_adaptive':{'research_success':False} for b in ('pi3','vggt')}
-    monkeypatch.setattr(evaluator,'compare_all',lambda *a:comparisons)
+    monkeypatch.setattr(evaluator,'evaluate_cell',lambda root,meta,*a,**kw:(fake_metric(meta),renders))
     cells=[];metrics={}
     for b in ('pi3','vggt'):
         for method in ('full96','adaptive','uniform'):
             ids=list(range(96)) if method=='full96' else [0,1,2,3];key=b+'_'+method
             binding=dict(scene_id='desk',input_manifest_sha=inputs['scenes']['desk']['input_sha'],attempt_manifest_sha=attempt_sha)
-            np.savez(gpu/f'{key}.npz',poses=np.repeat(np.eye(4)[None],96,axis=0),points=np.zeros((len(ids),2,2,3)),kf_indices=np.array(ids),mapping_seconds=np.ones(3),attempt_id=attempt,mapper=b,method=method,repeat=2,**binding)
+            np.savez_compressed(gpu/f'{key}.npz',intrinsics=np.repeat(np.eye(3)[None],len(ids),axis=0),poses=np.repeat(np.eye(4)[None],96,axis=0),points=np.zeros((len(ids),252,336,3),np.float32),kf_indices=np.array(ids),mapping_seconds=np.ones(3),attempt_id=attempt,mapper=b,method=method,repeat=2,**binding)
             meta=dict(mapper=b,method=method,path=key+'.npz',sha=file_sha(gpu/f'{key}.npz'),attempt_id=attempt,cache_before_sha='a',cache_after_sha='a',query_order_max_diff=0,**binding)
-            cells.append(meta);metrics[key]=fake
+            cells.append(meta);metrics[key]=fake_metric(meta)
             np.savez(root/f'{key}_renders.npz',rgb=renders)
+    comparisons=evaluator.compare_all(root,metrics,inputs,dict(graph_connected=True,nondegenerate=False))
+    assert comparisons['pi3_adaptive']['quality_status']=='FAIL' and not comparisons['pi3_adaptive']['research_success']
     save_json(root/'results.json',dict(metrics=metrics,comparisons=comparisons,overall_research_success=False))
-    run=dict(phase='real',complete=True,schema_version=1,attempt_id=attempt,attempt_manifest_sha=attempt_sha,cells=cells,code={},inputs={},gpu_start_epoch=1.,gpu_end_epoch=2.)
+    run=dict(phase='real',complete=True,schema_version=1,attempt_id=attempt,attempt_manifest_sha=attempt_sha,cells=cells,code=code,inputs={},gpu_start_epoch=1.,gpu_end_epoch=2.,**models)
     save_json(gpu/'run.json',run)
     rows=[dict(time=t,uuid='GPU-e87ace67-d816-41b2-5444-743c700186e8',allowed_pid=10,pids=[10],foreign_pids=[],container_id='test-container',container_started='test-start',query_ok=True) for t in (1.,1.5,2.)]
     (gpu/'gpu_monitor.jsonl').write_text('\n'.join(json.dumps(r) for r in rows))
     assert v.validate_run(root)['integration_complete']
+    sealed_path=root/'attempt_manifest.json';sealed_original=sealed_path.read_bytes()
+    for field in ('models','code'):
+        sealed=json.loads(sealed_original);sealed[field]={};save_json(sealed_path,sealed)
+        run['attempt_manifest_sha']=file_sha(sealed_path);save_json(gpu/'run.json',run)
+        with pytest.raises(ValueError,match='provenance'):v.validate_run(root)
+    sealed_path.write_bytes(sealed_original);run['attempt_manifest_sha']=attempt_sha;save_json(gpu/'run.json',run)
+    original_inputs=(root/'inputs.json').read_bytes()
+    altered=json.loads(original_inputs);del altered['scenes']['desk']['source_rgb_sha'];save_json(root/'inputs.json',altered)
+    with pytest.raises(ValueError):v.validate_run(root)
+    (root/'inputs.json').write_bytes(original_inputs)
+    for field in ('poses','intrinsics','heldout_rgb'):
+        path=root/'desk_eval.npz';original=path.read_bytes();values=dict(np.load(path));del values[field];np.savez_compressed(path,**values)
+        with pytest.raises((ValueError,KeyError)):v.validate_run(root)
+        path.write_bytes(original)
+    cell_path=gpu/cells[3]['path'];original=cell_path.read_bytes();original_sha=run['cells'][3]['sha']
+    for fault in ('resolution','missing_K','negative_K','rotation','nonfinite'):
+        values=dict(np.load(cell_path))
+        if fault=='resolution':values['points']=values['points'][:,:2,:2]
+        if fault=='missing_K':del values['intrinsics']
+        if fault=='negative_K':values['intrinsics'][0,0,0]=-1
+        if fault=='rotation':values['poses'][0,0,0]=2
+        if fault=='nonfinite':values['points'][0,0,0,0]=np.nan
+        np.savez_compressed(cell_path,**values);run['cells'][3]['sha']=file_sha(cell_path);save_json(gpu/'run.json',run)
+        with pytest.raises(ValueError):v.validate_run(root)
+        cell_path.write_bytes(original)
+    run['cells'][3]['sha']=original_sha;save_json(gpu/'run.json',run)
     monitor_path=gpu/'gpu_monitor.jsonl';monitor_bytes=monitor_path.read_bytes();monitor_path.write_text('')
     with pytest.raises(ValueError,match='unmonitored'):v.validate_run(root)
     monitor_path.write_bytes(monitor_bytes)
