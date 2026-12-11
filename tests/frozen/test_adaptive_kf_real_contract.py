@@ -92,6 +92,20 @@ def test_synthetic_or_incomplete_run_rejected(tmp_path):
 
 import numpy as np
 
+def test_code_closure_detects_each_algorithm_change_and_omission(tmp_path):
+    from src.adaptive_kf.verify_real import check_code
+    from src.adaptive_kf.real_core import file_sha
+    names=['adaptive_kf/policy.py','map_support/core.py','adaptive_kf/run_real_gpu0.py','adaptive_kf/evaluate_real.py','adaptive_kf/verify_real.py']
+    for name in names:
+        p=tmp_path/name;p.parent.mkdir(parents=True,exist_ok=True);p.write_text('original')
+    hashes={name:file_sha(tmp_path/name) for name in names};check_code(tmp_path,hashes)
+    for name in names:
+        reduced=dict(hashes);del reduced[name]
+        with pytest.raises(ValueError,match='incomplete'):check_code(tmp_path,reduced)
+        (tmp_path/name).write_text('modified')
+        with pytest.raises(ValueError,match='hash'):check_code(tmp_path,hashes)
+        (tmp_path/name).write_text('original')
+
 def test_bootstrap_edges_use_joint_context_key_slices():
     from src.adaptive_kf.verify_real import bootstrap_edges
     a=np.tile([1.,0.],(1,8,1)).astype(np.float32)
@@ -167,7 +181,8 @@ def test_frozen_complete_validator_structure_accepts_negative_result_and_rejects
     save_json(root/'inputs.json',inputs)
     models=dict(pi3_source={'test.py':'a'*64},vggt_source={'test.py':'b'*64},pi3_weights={'model.pt':'c'*64},vggt_weights='d'*64)
     save_json(root/'model_preflight.json',models)
-    code={'adaptive_kf/run_real_gpu0.py':file_sha(Path(v.__file__).parent/'run_real_gpu0.py')}
+    codebase=Path(v.__file__).resolve().parents[1]
+    code={str(p.relative_to(codebase)).replace('\\','/'):file_sha(p) for p in codebase.rglob('*.py')}
     save_json(root/'attempt_manifest.json',dict(files={n:file_sha(root/n) for n in ('inputs.json','profile.json','calibration.npz','room_input.npz','room_eval.npz','desk_input.npz','desk_eval.npz','model_preflight.json')},code=code,models=models))
     attempt_sha=file_sha(root/'attempt_manifest.json')
     from dataclasses import asdict,replace
@@ -350,3 +365,36 @@ def test_actual_cell_alignment_render_aggregation_and_rank_failure(tmp_path):
     np.savez_compressed(root/'gpu/cell.npz',**{**raw,'points':wrong})
     bad,_=evaluate_cell(root,meta,model,save=False)
     assert bad['coverage']<.1 and not bad['psnr_perfect']
+
+
+def test_actual_source_preparation_and_rehashed_wrong_packet(tmp_path,monkeypatch):
+    from PIL import Image
+    from src.adaptive_kf import prepare_real as prep
+    from src.adaptive_kf.verify_real import check_prepared
+    from src.adaptive_kf.real_core import save_json,file_sha
+    raw=tmp_path/'raw';raw.mkdir();cal=tmp_path/'cal';cal.mkdir()
+    monkeypatch.setattr(prep,'DATASET_ROOT',raw);monkeypatch.setattr(prep,'CALIBRATION_ROOT',cal)
+    scores=np.r_[np.full(12*432,.9),np.full(12*432,.1)].reshape(24,432)
+    labels=np.r_[np.ones(12*432),np.zeros(12*432)].reshape(24,432)
+    np.savez(cal/'tum_cabinet_scores.npz',cache_post_topk=scores);np.savez(cal/'tum_cabinet_labels.npz',labels=labels)
+    save_json(cal/'tum_cabinet_run.json',dict(fixture=True));save_json(cal/'manifest.json',dict(scenes=[dict(scene='tum_cabinet',role='calibration',source_rgb_sha256=['f'*64])]))
+    for folder in ('rgbd_dataset_freiburg1_room','rgbd_dataset_freiburg2_desk'):
+        seq=raw/folder;seq.mkdir();rgb=[];depth=[];gt=[]
+        Image.fromarray(np.full((480,640),1000,np.uint16)).save(seq/'depth.png')
+        for i in range(108):
+            Image.fromarray(np.full((480,640,3),i,np.uint8)).save(seq/f'{i}.png')
+            t=1+i*.03;rgb.append(f'{t:.6f} {i}.png');depth.append(f'{t+.001:.6f} depth.png')
+            gt.append(f'{t:.6f} {i%4*.01} {i//4*.01} 0 0 0 0 2')
+        (seq/'rgb.txt').write_text('\n'.join(rgb));(seq/'depth.txt').write_text('\n'.join(depth));(seq/'groundtruth.txt').write_text('\n'.join(gt))
+    first=tmp_path/'prepared';second=tmp_path/'reprepared';prep.prepare(first);prep.prepare(second);check_prepared(first,second)
+    inp=np.load(first/'desk_input.npz');ev=np.load(first/'desk_eval.npz')
+    assert inp['rgb'].shape==(96,252,336,3) and ev['heldout_rgb'].shape==(12,252,336,3)
+    assert np.all(inp['rgb'][0]==0) and np.all(ev['heldout_rgb'][0]==8)
+    assert np.allclose(ev['poses'][:,:3,:3],np.eye(3))
+    expected=np.array([[520.9*336/640,0,(325.1+.5)*336/640-.5],[0,521*252/480,(249.7+.5)*252/480-.5],[0,0,1]])
+    assert np.allclose(ev['intrinsics'],expected)
+    values=dict(ev);values['poses'][0,0,3]+=1;np.savez_compressed(first/'desk_eval.npz',**values)
+    manifest=json.loads((first/'inputs.json').read_text());manifest['scenes']['desk']['eval_sha']=file_sha(first/'desk_eval.npz');save_json(first/'inputs.json',manifest)
+    with pytest.raises(ValueError,match='hash'):check_prepared(first,second)
+    seq=raw/'rgbd_dataset_freiburg2_desk';(seq/'depth.txt').write_text('100.0 depth.png')
+    with pytest.raises(ValueError):prep.prepare(tmp_path/'bad_association')
