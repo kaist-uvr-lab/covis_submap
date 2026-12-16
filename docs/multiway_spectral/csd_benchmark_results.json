@@ -1,0 +1,410 @@
+[
+  {
+    "scene": "csd_house_dining2kitchen",
+    "subset": "House",
+    "seqs": [
+      "diningroom2kitchen"
+    ],
+    "joint_ate_cm": 69.36,
+    "joint_med_cm": 19.05,
+    "joint_time_s": 3.8,
+    "joint_vram_gb": 7.51,
+    "naive_k": 4,
+    "naive_ate_cm": 11.12,
+    "mg_k": 2,
+    "mg_delta_k": 0.4278,
+    "mg_cluster_sizes": [
+      36,
+      60
+    ],
+    "mg_ate_cm": 262.91,
+    "mg_med_cm": 156.19,
+    "mg_time_s": 3.2,
+    "mg_vram_gb": 6.8,
+    "peak_vram_ok": true,
+    "k_sweep": {
+      "2": {
+        "delta_k": 0.4278,
+        "mu_intra": 0.62159,
+        "mu_cross": 0.19379,
+        "min_size": 36,
+        "sizes": [
+          36,
+          60
+        ],
+        "evals": [
+          0.0,
+          0.41706,
+          0.77416,
+          0.82696
+        ]
+      },
+      "3": {
+        "delta_k": 0.44055,
+        "mu_intra": 0.71506,
+        "mu_cross": 0.27451,
+        "min_size": 30,
+        "sizes": [
+          35,
+          30,
+          31
+        ],
+        "evals": [
+          0.0,
+          0.41706,
+          0.77416,
+          0.82696,
+          0.90133
+        ]
+      },
+      "4": {
+        "delta_k": 0.45498,
+        "mu_intra": 0.76048,
+        "mu_cross": 0.3055,
+        "min_size": 19,
+        "sizes": [
+          30,
+          19,
+          25,
+          22
+        ],
+        "evals": [
+          0.0,
+          0.41706,
+          0.77416,
+          0.82696,
+          0.90133,
+          0.98502
+        ]
+      }
+    }
+  },
+  {
+    "scene": "csd_flat_study2sitting",
+    "subset": "Flat",
+    "seqs": [
+      "study2sittingroom"
+    ],
+    "joint_ate_cm": 134.96,
+    "joint_med_cm": 82.01,
+    "joint_time_s": 3.18,
+    "joint_vram_gb": 7.51,
+    "naive_k": 4,
+    "naive_ate_cm": 141.54,
+    "mg_k": 2,
+    "mg_delta_k": 0.28023,
+    "mg_cluster_sizes": [
+      50,
+      46
+    ],
+    "mg_ate_cm": 159.54,
+    "mg_med_cm": 155.44,
+    "mg_time_s": 3.05,
+    "mg_vram_gb": 6.57,
+    "peak_vram_ok": true,
+    "k_sweep": {
+      "2": {
+        "delta_k": 0.28023,
+        "mu_intra": 0.60275,
+        "mu_cross": 0.32252,
+        "min_size": 46,
+        "sizes": [
+          50,
+          46
+        ],
+        "evals": [
+          -0.0,
+          0.56899,
+          0.81072,
+          0.82455
+        ]
+      },
+      "3": {
+        "delta_k": 0.2775,
+        "mu_intra": 0.64123,
+        "mu_cross": 0.36373,
+        "min_size": 20,
+        "sizes": [
+          35,
+          20,
+          41
+        ],
+        "evals": [
+          -0.0,
+          0.56899,
+          0.81072,
+          0.82455,
+          0.88688
+        ]
+      },
+      "4": {
+        "delta_k": 0.34005,
+        "mu_intra": 0.71711,
+        "mu_cross": 0.37706,
+        "min_size": 21,
+        "sizes": [
+          21,
+          30,
+          21,
+          24
+        ],
+        "evals": [
+          -0.0,
+          0.56899,
+          0.81072,
+          0.82455,
+          0.88688,
+          0.96522
+        ]
+      }
+    }
+  },
+  {
+    "scene": "csd_priory_living2dining",
+    "subset": "Priory",
+    "seqs": [
+      "living2dining"
+    ],
+    "joint_ate_cm": 162.34,
+    "joint_med_cm": 146.36,
+    "joint_time_s": 3.19,
+    "joint_vram_gb": 7.51,
+    "naive_k": 4,
+    "naive_ate_cm": 187.87,
+    "mg_k": 3,
+    "mg_delta_k": 0.32976,
+    "mg_cluster_sizes": [
+      39,
+      32,
+      25
+    ],
+    "mg_ate_cm": 211.18,
+    "mg_med_cm": 187.96,
+    "mg_time_s": 2.89,
+    "mg_vram_gb": 6.33,
+    "peak_vram_ok": true,
+    "k_sweep": {
+      "2": {
+        "delta_k": 0.25832,
+        "mu_intra": 0.57449,
+        "mu_cross": 0.31616,
+        "min_size": 44,
+        "sizes": [
+          44,
+          52
+        ],
+        "evals": [
+          0.0,
+          0.61989,
+          0.69018,
+          0.82192
+        ]
+      },
+      "3": {
+        "delta_k": 0.32976,
+        "mu_intra": 0.66348,
+        "mu_cross": 0.33372,
+        "min_size": 25,
+        "sizes": [
+          39,
+          32,
+          25
+        ],
+        "evals": [
+          0.0,
+          0.61989,
+          0.69018,
+          0.82192,
+          0.92107
+        ]
+      },
+      "4": {
+        "delta_k": 0.33359,
+        "mu_intra": 0.69762,
+        "mu_cross": 0.36404,
+        "min_size": 23,
+        "sizes": [
+          25,
+          23,
+          24,
+          24
+        ],
+        "evals": [
+          0.0,
+          0.61989,
+          0.69018,
+          0.82192,
+          0.92107,
+          0.96797
+        ]
+      }
+    }
+  },
+  {
+    "scene": "csd_flat_4rooms",
+    "subset": "Flat",
+    "seqs": [
+      "bathroom2study",
+      "kitchen2study",
+      "study2sittingroom",
+      "turret2sittingroom"
+    ],
+    "joint_ate_cm": 225.87,
+    "joint_med_cm": 147.23,
+    "joint_time_s": 3.19,
+    "joint_vram_gb": 7.51,
+    "naive_k": 4,
+    "naive_ate_cm": 251.96,
+    "mg_k": 3,
+    "mg_delta_k": 0.29567,
+    "mg_cluster_sizes": [
+      27,
+      29,
+      40
+    ],
+    "mg_ate_cm": 240.95,
+    "mg_med_cm": 154.54,
+    "mg_time_s": 2.86,
+    "mg_vram_gb": 6.34,
+    "peak_vram_ok": true,
+    "k_sweep": {
+      "2": {
+        "delta_k": 0.21817,
+        "mu_intra": 0.58196,
+        "mu_cross": 0.36378,
+        "min_size": 45,
+        "sizes": [
+          51,
+          45
+        ],
+        "evals": [
+          0.0,
+          0.65849,
+          0.73606,
+          0.84553
+        ]
+      },
+      "3": {
+        "delta_k": 0.29567,
+        "mu_intra": 0.66816,
+        "mu_cross": 0.37249,
+        "min_size": 27,
+        "sizes": [
+          27,
+          29,
+          40
+        ],
+        "evals": [
+          0.0,
+          0.65849,
+          0.73606,
+          0.84553,
+          0.93898
+        ]
+      },
+      "4": {
+        "delta_k": 0.34235,
+        "mu_intra": 0.72726,
+        "mu_cross": 0.38491,
+        "min_size": 17,
+        "sizes": [
+          27,
+          21,
+          17,
+          31
+        ],
+        "evals": [
+          0.0,
+          0.65849,
+          0.73606,
+          0.84553,
+          0.93898,
+          0.97201
+        ]
+      }
+    }
+  },
+  {
+    "scene": "csd_priory_3rooms",
+    "subset": "Priory",
+    "seqs": [
+      "kitchen2dining",
+      "living2dining",
+      "dining2guest"
+    ],
+    "joint_ate_cm": 96.22,
+    "joint_med_cm": 80.56,
+    "joint_time_s": 3.2,
+    "joint_vram_gb": 7.51,
+    "naive_k": 4,
+    "naive_ate_cm": 265.63,
+    "mg_k": 3,
+    "mg_delta_k": 0.26814,
+    "mg_cluster_sizes": [
+      24,
+      39,
+      33
+    ],
+    "mg_ate_cm": 197.16,
+    "mg_med_cm": 165.53,
+    "mg_time_s": 2.9,
+    "mg_vram_gb": 6.33,
+    "peak_vram_ok": true,
+    "k_sweep": {
+      "2": {
+        "delta_k": 0.23433,
+        "mu_intra": 0.59852,
+        "mu_cross": 0.36419,
+        "min_size": 46,
+        "sizes": [
+          50,
+          46
+        ],
+        "evals": [
+          0.0,
+          0.67235,
+          0.81719,
+          0.85359
+        ]
+      },
+      "3": {
+        "delta_k": 0.26814,
+        "mu_intra": 0.65762,
+        "mu_cross": 0.38948,
+        "min_size": 24,
+        "sizes": [
+          24,
+          39,
+          33
+        ],
+        "evals": [
+          0.0,
+          0.67235,
+          0.81719,
+          0.85359,
+          0.90934
+        ]
+      },
+      "4": {
+        "delta_k": 0.28387,
+        "mu_intra": 0.68931,
+        "mu_cross": 0.40544,
+        "min_size": 16,
+        "sizes": [
+          16,
+          27,
+          19,
+          34
+        ],
+        "evals": [
+          0.0,
+          0.67235,
+          0.81719,
+          0.85359,
+          0.90934,
+          0.96027
+        ]
+      }
+    }
+  }
+]
