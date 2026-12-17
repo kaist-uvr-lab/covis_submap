@@ -1,0 +1,233 @@
+[
+  {
+    "scene": "house_dining2kitchen",
+    "n_frames": 192,
+    "k_target": 4,
+    "joint": {
+      "global_ate_cm": 64.07,
+      "global_med_cm": 16.31,
+      "time_s": 10.96,
+      "peak_vram_gb": 9.67
+    },
+    "raw_multiway": {
+      "num_clusters": 4,
+      "sizes": [
+        58,
+        45,
+        46,
+        43
+      ],
+      "moved_affinity": 0,
+      "moved_temporal": 0,
+      "internal_submap_ates_cm": [
+        5.95,
+        6.68,
+        7.81,
+        5.99
+      ],
+      "edge_inlier_rmses": [
+        0.01762,
+        0.0169,
+        0.01372
+      ],
+      "global_ate_cm": 7.96,
+      "global_med_cm": 6.4,
+      "total_time_s": 7.13,
+      "peak_vram_gb": 7.14
+    },
+    "plus_affinity": {
+      "num_clusters": 4,
+      "sizes": [
+        58,
+        51,
+        43,
+        40
+      ],
+      "moved_affinity": 11,
+      "moved_temporal": 0,
+      "internal_submap_ates_cm": [
+        5.95,
+        6.95,
+        7.31,
+        7.16
+      ],
+      "edge_inlier_rmses": [
+        0.01595,
+        0.0159,
+        0.01348
+      ],
+      "global_ate_cm": 9.36,
+      "global_med_cm": 7.91,
+      "total_time_s": 7.15,
+      "peak_vram_gb": 7.14
+    },
+    "plus_affinity_temporal": {
+      "num_clusters": 4,
+      "sizes": [
+        58,
+        52,
+        41,
+        41
+      ],
+      "moved_affinity": 11,
+      "moved_temporal": 9,
+      "internal_submap_ates_cm": [
+        5.95,
+        7.51,
+        7.54,
+        6.21
+      ],
+      "edge_inlier_rmses": [
+        0.0161,
+        0.01898,
+        0.01382
+      ],
+      "global_ate_cm": 9.3,
+      "global_med_cm": 7.89,
+      "total_time_s": 7.14,
+      "peak_vram_gb": 7.14
+    }
+  },
+  {
+    "scene": "flat_study2sitting",
+    "n_frames": 192,
+    "k_target": 2,
+    "joint": {
+      "global_ate_cm": 107.81,
+      "global_med_cm": 54.75,
+      "time_s": 10.56,
+      "peak_vram_gb": 9.67
+    },
+    "raw_multiway": {
+      "num_clusters": 2,
+      "sizes": [
+        112,
+        80
+      ],
+      "moved_affinity": 0,
+      "moved_temporal": 0,
+      "internal_submap_ates_cm": [
+        105.94,
+        48.67
+      ],
+      "edge_inlier_rmses": [
+        0.27512
+      ],
+      "global_ate_cm": 166.0,
+      "global_med_cm": 126.87,
+      "total_time_s": 8.87,
+      "peak_vram_gb": 7.99
+    },
+    "plus_affinity": {
+      "num_clusters": 2,
+      "sizes": [
+        106,
+        86
+      ],
+      "moved_affinity": 8,
+      "moved_temporal": 0,
+      "internal_submap_ates_cm": [
+        99.91,
+        45.62
+      ],
+      "edge_inlier_rmses": [
+        0.3718
+      ],
+      "global_ate_cm": 176.3,
+      "global_med_cm": 171.43,
+      "total_time_s": 8.79,
+      "peak_vram_gb": 7.85
+    },
+    "plus_affinity_temporal": {
+      "num_clusters": 2,
+      "sizes": [
+        102,
+        90
+      ],
+      "moved_affinity": 8,
+      "moved_temporal": 4,
+      "internal_submap_ates_cm": [
+        86.2,
+        38.97
+      ],
+      "edge_inlier_rmses": [
+        0.42227
+      ],
+      "global_ate_cm": 159.19,
+      "global_med_cm": 152.76,
+      "total_time_s": 8.77,
+      "peak_vram_gb": 7.76
+    }
+  },
+  {
+    "scene": "priory_dining2guest_stairs",
+    "n_frames": 192,
+    "k_target": 2,
+    "joint": {
+      "global_ate_cm": 88.67,
+      "global_med_cm": 72.45,
+      "time_s": 10.61,
+      "peak_vram_gb": 9.67
+    },
+    "raw_multiway": {
+      "num_clusters": 2,
+      "sizes": [
+        109,
+        83
+      ],
+      "moved_affinity": 0,
+      "moved_temporal": 0,
+      "internal_submap_ates_cm": [
+        75.66,
+        7.6
+      ],
+      "edge_inlier_rmses": [
+        0.29227
+      ],
+      "global_ate_cm": 122.95,
+      "global_med_cm": 86.99,
+      "total_time_s": 8.85,
+      "peak_vram_gb": 7.92
+    },
+    "plus_affinity": {
+      "num_clusters": 2,
+      "sizes": [
+        104,
+        88
+      ],
+      "moved_affinity": 5,
+      "moved_temporal": 0,
+      "internal_submap_ates_cm": [
+        14.08,
+        30.35
+      ],
+      "edge_inlier_rmses": [
+        0.16203
+      ],
+      "global_ate_cm": 34.67,
+      "global_med_cm": 31.27,
+      "total_time_s": 8.8,
+      "peak_vram_gb": 7.8
+    },
+    "plus_affinity_temporal": {
+      "num_clusters": 2,
+      "sizes": [
+        104,
+        88
+      ],
+      "moved_affinity": 5,
+      "moved_temporal": 0,
+      "internal_submap_ates_cm": [
+        14.08,
+        30.35
+      ],
+      "edge_inlier_rmses": [
+        0.16203
+      ],
+      "global_ate_cm": 34.67,
+      "global_med_cm": 31.27,
+      "total_time_s": 8.8,
+      "peak_vram_gb": 7.8
+    }
+  }
+]
