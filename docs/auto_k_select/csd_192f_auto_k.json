@@ -1,0 +1,118 @@
+[
+  {
+    "scene": "house_dining2kitchen",
+    "n_frames": 192,
+    "joint_ate_cm": 64.07,
+    "joint_med_cm": 16.31,
+    "joint_time_s": 11.69,
+    "joint_vram_gb": 9.67,
+    "auto_k": 3,
+    "stop_reason": "converged_size_and_cohesion",
+    "delta_k": 0.41666,
+    "sizes": [
+      59,
+      57,
+      76
+    ],
+    "cluster_cohesions": [
+      0.8095,
+      0.7161,
+      0.5894
+    ],
+    "moved_affinity": 12,
+    "internal_submap_ates_cm": [
+      6.62,
+      7.46,
+      7.34
+    ],
+    "edge_inlier_rmses": [
+      0.01297,
+      0.01979
+    ],
+    "ours_ate_cm": 8.51,
+    "ours_med_cm": 6.78,
+    "ours_time_s": 7.67,
+    "ours_vram_gb": 7.29,
+    "gallery_png": "docs\\auto_k_select\\house_dining2kitchen_auto_k_clusters.png"
+  },
+  {
+    "scene": "flat_study2sitting",
+    "n_frames": 192,
+    "joint_ate_cm": 107.81,
+    "joint_med_cm": 54.75,
+    "joint_time_s": 10.56,
+    "joint_vram_gb": 9.67,
+    "auto_k": 4,
+    "stop_reason": "converged_size_and_cohesion",
+    "delta_k": 0.3525,
+    "sizes": [
+      43,
+      65,
+      39,
+      45
+    ],
+    "cluster_cohesions": [
+      0.8586,
+      0.679,
+      0.7835,
+      0.6295
+    ],
+    "moved_affinity": 12,
+    "internal_submap_ates_cm": [
+      3.14,
+      137.47,
+      39.99,
+      12.77
+    ],
+    "edge_inlier_rmses": [
+      0.02596,
+      0.30663,
+      0.00574
+    ],
+    "ours_ate_cm": 139.91,
+    "ours_med_cm": 105.04,
+    "ours_time_s": 7.27,
+    "ours_vram_gb": 7.14,
+    "gallery_png": "docs\\auto_k_select\\flat_study2sitting_auto_k_clusters.png"
+  },
+  {
+    "scene": "priory_dining2guest_stairs",
+    "n_frames": 192,
+    "joint_ate_cm": 88.67,
+    "joint_med_cm": 72.45,
+    "joint_time_s": 10.61,
+    "joint_vram_gb": 9.67,
+    "auto_k": 4,
+    "stop_reason": "converged_size_and_cohesion",
+    "delta_k": 0.39129,
+    "sizes": [
+      58,
+      46,
+      34,
+      54
+    ],
+    "cluster_cohesions": [
+      0.7901,
+      0.7143,
+      0.5913,
+      0.7443
+    ],
+    "moved_affinity": 12,
+    "internal_submap_ates_cm": [
+      8.89,
+      249.01,
+      40.78,
+      5.88
+    ],
+    "edge_inlier_rmses": [
+      0.03608,
+      0.04935,
+      0.01784
+    ],
+    "ours_ate_cm": 217.24,
+    "ours_med_cm": 158.92,
+    "ours_time_s": 7.22,
+    "ours_vram_gb": 7.14,
+    "gallery_png": "docs\\auto_k_select\\priory_dining2guest_stairs_auto_k_clusters.png"
+  }
+]
