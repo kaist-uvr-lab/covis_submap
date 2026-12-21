@@ -60,3 +60,24 @@ def test_weak_internal_cohesion_triggers_expansion() -> None:
     assert res["decision"] == "SPLIT"
     assert res["num_clusters"] == 3
     assert [len(c) for c in res["core_clusters"]] == [30, 30, 30]
+
+
+def test_ordered_mode_splits_perceptual_aliasing_and_merges_true_loop() -> None:
+    # 3 temporal blocks of 24 frames: [0..23] Room A, [24..47] Hallway, [48..71] Room B (aliasing: S_K=0.68 < 0.82)
+    s_k, s_a = _make_blocks([24, 24, 24], intra=0.88, cross=0.20)
+    s_k[0:24, 48:72] = 0.68
+    s_k[48:72, 0:24] = 0.68
+    res_alias = select_auto_k_partition(
+        s_k, s_a, AutoKConfig(ordered=True, min_seg_len=12, max_submap_size=72, loop_merge_thr=0.82)
+    )
+    assert res_alias["num_clusters"] == 3  # Perceptual aliasing stays separated!
+
+    # Now make [0..23] and [48..71] a TRUE loop closure (S_K=0.90 >= 0.82)
+    s_k_loop = s_k.copy()
+    s_k_loop[0:24, 48:72] = 0.90
+    s_k_loop[48:72, 0:24] = 0.90
+    res_loop = select_auto_k_partition(
+        s_k_loop, s_a, AutoKConfig(ordered=True, min_seg_len=12, max_submap_size=72, loop_merge_thr=0.82)
+    )
+    assert res_loop["num_clusters"] == 2  # True loop closure merges back into 1 room!
+
