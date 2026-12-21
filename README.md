@@ -1,8 +1,8 @@
-# 공시야 기반 서브맵 분할 및 키프레임 선택 (covis_submap)
+# 공가시성 기반 서브맵 분할 및 공간 생성 방법 (covis_submap)
 
 ## 목적
 
-공시야(covisibility) 기반 서브맵 분할 및 키프레임 선택 연구 저장소입니다.
+공가시성 기반 서브맵 분할 및 3D 공간 생성 연구 저장소입니다.
 
 ## Repository Structure
 
