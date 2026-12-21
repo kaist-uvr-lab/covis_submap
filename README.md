@@ -2,7 +2,7 @@
 
 ## 목적
 
-3D 파운데이션 모델(Pi3 / VGGT)의 내부 표현을 활용해 공시야(covisibility) 기반 서브맵 분할, 스펙트럼 자동 K 선택, Sim(3) 정합 및 인과적 키프레임 선택을 수행하는 연구 저장소입니다.
+공시야(covisibility) 기반 서브맵 분할 및 키프레임 선택 연구 저장소입니다.
 
 ## Repository Structure
 
