@@ -1,4 +1,4 @@
-# paper2_covis_submap
+# covis_submap
 
 Covisibility-driven submap partitioning, multi-way spectral auto-K selection, Sim(3) stitching, and causal keyframe selection using internal representations from feed-forward 3D foundation models (Pi3 / VGGT).
 
@@ -14,7 +14,7 @@ This repository provides modular pipelines and verification contracts for:
 ## Repository Structure
 
 ```text
-paper2_covis_submap/
+covis_submap/
 ├── src/        # Core modules (auto_k_select, multiway_spectral, leakage_cleanup, adaptive_kf, etc.)
 ├── tests/      # Unit tests and frozen contract tests
 ├── docs/       # Feature specifications, protocols, and related-work notes
